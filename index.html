@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบตรวจเช็คฟิล์มนอกเวลา - Overtime Film Checking Dashboard</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- SheetJS (XLSX) for Excel Import -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- FontAwesome for Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Google Font: Prompt -->
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0f7ff',
+              100: '#e0f2fe',
+              200: '#bae6fd',
+              300: '#7dd3fc',
+              400: '#38bdf8',
+              500: '#0284c7', // Primary Blue
+              600: '#0369a1',
+              700: '#075985',
+              800: '#0c4a6e',
+              900: '#1e3a8a', // Deep Blue Text
+              950: '#172554',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom Scrollbar for white-blue theme */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #0284c7;
+    }
+    
+    /* Soft shadow effects */
+    .soft-shadow {
+      box-shadow: 0 4px 20px -2px rgba(2, 132, 199, 0.08), 0 2px 8px -1px rgba(2, 132, 199, 0.04);
+    }
+    .active-chip {
+      background-color: #0284c7 !important;
+      color: #ffffff !important;
+      border-color: #0284c7 !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col md:flex-row overflow-x-hidden">
+
+  <!-- ==================== SIDEBAR MENU ==================== -->
+  <aside class="w-full md:w-80 bg-white p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200 shrink-0 soft-shadow z-10">
+    <div class="space-y-6">
+      <!-- Title Logo -->
+      <div class="flex items-center space-x-3 pb-4 border-b border-slate-100">
+        <div class="w-10 h-10 bg-brand-500 rounded-xl flex items-center justify-center text-white text-xl shadow-lg shadow-brand-500/20">
+          <i class="fa-solid fa-radiation"></i>
+        </div>
+        <div>
+          <h1 class="text-md font-bold text-brand-900 tracking-wide uppercase">X-RAY LOG</h1>
+          <p class="text-[11px] text-slate-500 font-medium">ระบบเช็คฟิล์มนอกเวลาราชการ</p>
+        </div>
+      </div>
+
+      <!-- User Input & Badge (สามารถใส่ข้อมูลชื่อผู้เช็คได้) -->
+      <div class="bg-brand-50/80 p-4 rounded-xl border border-brand-100/80 space-y-2">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-8 h-8 bg-brand-500 rounded-full flex items-center justify-center text-white text-xs font-semibold">
+            <i class="fa-solid fa-user-doctor"></i>
+          </div>
+          <div class="flex-1">
+            <p class="text-[10px] text-slate-500 font-semibold uppercase">ชื่อผู้ลงบันทึกใช้งาน</p>
+            <input type="text" id="currentUserInput" value="นงนภัส" oninput="updateActiveUser()" 
+                   class="w-full bg-transparent border-b border-transparent hover:border-slate-300 focus:border-brand-500 focus:outline-none text-sm font-semibold text-brand-900 transition-all py-0.5"
+                   placeholder="ระบุชื่อผู้ตรวจสอบ...">
+          </div>
+        </div>
+      </div>
+
+      <!-- FILTERS PANEL -->
+      <div class="space-y-4">
+        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+          <span>ตัวกรองข้อมูล</span>
+          <i class="fa-solid fa-sliders text-slate-400"></i>
+        </div>
+
+        <!-- Month Dropdown Filter -->
+        <div class="space-y-1">
+          <label class="text-xs font-semibold text-slate-600">ประจำเดือน / ช่วงเวลา</label>
+          <div class="relative">
+            <select id="filterMonth" class="w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 cursor-pointer focus:outline-none">
+              <option value="ALL">แสดงทั้งหมดทุกเดือน</option>
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+        </div>
+
+        <!-- Filter by Checker Name -->
+        <div class="space-y-1">
+          <label class="text-xs font-semibold text-slate-600">กรองเฉพาะผู้เช็ค</label>
+          <div class="relative">
+            <select id="filterChecker" class="w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 cursor-pointer focus:outline-none">
+              <option value="ALL">แสดงผู้เช็คทุกคน</option>
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+        </div>
+
+        <!-- Remarks Search Filter -->
+        <div class="space-y-1">
+          <label class="text-xs font-semibold text-slate-600">กรองคำค้นในหมายเหตุ</label>
+          <div class="relative">
+            <input type="text" id="filterNote" placeholder="ระบุ HN, ท่าฟิล์ม หรือปัญหา..." 
+                   class="w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 pl-9 focus:outline-none">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+              <i class="fa-solid fa-magnifying-glass text-xs"></i>
+            </span>
+          </div>
+        </div>
+
+        <!-- Problematic Films Filter Checkbox Toggle -->
+        <div class="bg-amber-50/50 p-2.5 rounded-lg border border-amber-200/60 flex items-center justify-between">
+          <div class="flex items-center space-x-2">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm"></i>
+            <span class="text-xs font-medium text-slate-700">ดูเฉพาะฟิล์มที่มีปัญหา</span>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="filterProblemsOnly" class="sr-only peer">
+            <div class="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-amber-600"></div>
+          </label>
+        </div>
+
+        <!-- Unrecorded Days Filter Checkbox Toggle -->
+        <div class="bg-rose-50/50 p-2.5 rounded-lg border border-rose-200/60 flex items-center justify-between">
+          <div class="flex items-center space-x-2">
+            <i class="fa-solid fa-circle-question text-rose-600 text-sm"></i>
+            <span class="text-xs font-medium text-slate-700">ดูวันที่ไม่มีการบันทึก</span>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="filterUnrecordedOnly" class="sr-only peer">
+            <div class="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-rose-500"></div>
+          </label>
+        </div>
+
+        <!-- Reset Filters button -->
+        <button id="resetFilters" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs py-2 rounded-lg transition-all border border-slate-200 flex items-center justify-center space-x-1">
+          <i class="fa-solid fa-arrows-rotate text-xs"></i>
+          <span>ล้างตัวกรองทั้งหมด</span>
+        </button>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="space-y-2 pt-2">
+        <button onclick="openAddModal()" class="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium py-2.5 px-4 rounded-xl shadow-md shadow-brand-500/10 transition-all flex items-center justify-center space-x-2 text-xs">
+          <i class="fa-solid fa-plus-circle"></i>
+          <span>บันทึกข้อมูลเพิ่มวันใหม่</span>
+        </button>
+
+        <!-- Import Excel Area -->
+        <div class="border border-dashed border-slate-300 hover:border-brand-400 bg-slate-50 rounded-xl p-3 text-center cursor-pointer relative transition-all group">
+          <input type="file" id="excelFile" accept=".xlsx, .xls, .csv" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" onchange="handleExcelImport(event)">
+          <div class="text-slate-500 group-hover:text-brand-600 flex flex-col items-center justify-center">
+            <i class="fa-solid fa-file-excel text-lg mb-1 text-emerald-600"></i>
+            <span class="text-xs font-semibold">นำเข้าไฟล์ Excel / CSV</span>
+            <span class="text-[10px] text-slate-400 mt-0.5">ลากไฟล์ลงที่นี่เพื่อโหลดข้อมูล</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAS Instruction -->
+    <div class="mt-6 pt-4 border-t border-slate-100 text-[10px] text-slate-400 flex flex-col space-y-1">
+      <div class="flex items-center space-x-1">
+        <span class="w-2 h-2 rounded-full bg-brand-500 inline-block"></span>
+        <span class="font-semibold text-slate-600">GAS Interactive Mode</span>
+      </div>
+      <p>ระบบพร้อมอัปเดตรวดเร็วและปลอดภัย บันทึกเก็บข้อมูลในเบราว์เซอร์อย่างแม่นยำ</p>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN SECTION ==================== -->
+  <main class="flex-1 p-4 md:p-8 space-y-6 overflow-y-auto">
+
+    <!-- TOP BAR STATS & WELCOME -->
+    <header class="flex flex-col lg:flex-row gap-6 justify-between items-start lg:items-center">
+      <div>
+        <p class="text-xs text-brand-600 font-bold uppercase tracking-wider">Dashboard</p>
+        <h2 class="text-xl md:text-2xl font-bold text-slate-800 flex items-center gap-2">
+          <span>ระบบตรวจเช็คฟิล์มนอกเวลาราชการ</span>
+          <span class="text-[10px] bg-emerald-50 text-emerald-600 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">พร้อมใช้งานบน GAS</span>
+        </h2>
+      </div>
+
+      <!-- Quick Summary Stat Badges -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
+        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center min-w-[100px] soft-shadow">
+          <p class="text-[10px] text-slate-500 font-medium">วันทั้งหมด</p>
+          <p class="text-base font-bold text-slate-800" id="statTotalDays">0</p>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center min-w-[100px] soft-shadow">
+          <p class="text-[10px] text-emerald-600 font-medium">บันทึกผ่านแล้ว</p>
+          <p class="text-base font-bold text-emerald-600" id="statChecked">0</p>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center min-w-[100px] soft-shadow">
+          <p class="text-[10px] text-amber-600 font-medium">พบปัญหา/แก้ไข</p>
+          <p class="text-base font-bold text-amber-600" id="statProblems">0</p>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center min-w-[100px] soft-shadow">
+          <p class="text-[10px] text-rose-500 font-medium">ยังไม่บันทึก</p>
+          <p class="text-base font-bold text-rose-500" id="statUnrecorded">0</p>
+        </div>
+      </div>
+    </header>
+
+    <!-- STATUS CALENDAR GRID & DAILY CHECKLIST OVERVIEW -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      
+      <!-- Comfortable Guide Mascot Card (lg:col-span-5) -->
+      <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 soft-shadow flex flex-col md:flex-row items-center gap-6 relative overflow-hidden">
+        <!-- Visual Wave Deco background -->
+        <div class="absolute -right-10 -bottom-10 w-40 h-40 bg-brand-50 rounded-full blur-2xl"></div>
+
+        <!-- Animated Bear Mascot in Clinical Blue & White (SVG) -->
+        <div class="w-24 h-24 shrink-0 flex items-center justify-center bg-brand-50 rounded-xl p-2 relative border border-brand-100">
+          <div class="absolute -top-1 -right-1 bg-brand-500 text-white text-[9px] font-bold px-1 py-0.5 rounded shadow">
+            🐻 COZY
+          </div>
+          
+          <svg viewBox="0 0 100 100" class="w-full h-full">
+            <!-- Bear Ears -->
+            <circle cx="28" cy="28" r="14" fill="#6B4E3D" />
+            <circle cx="28" cy="28" r="8" fill="#FFC0CB" />
+            <circle cx="72" cy="28" r="14" fill="#6B4E3D" />
+            <circle cx="72" cy="28" r="8" fill="#FFC0CB" />
+            
+            <!-- Bear Head -->
+            <circle cx="50" cy="52" r="34" fill="#8B5A2B" />
+            
+            <!-- Radiologist Glasses (Futuristic light blue) -->
+            <rect x="24" y="42" width="22" height="12" rx="4" fill="none" stroke="#0284c7" stroke-width="3" />
+            <rect x="54" y="42" width="22" height="12" rx="4" fill="none" stroke="#0284c7" stroke-width="3" />
+            <line x1="46" y1="48" x2="54" y2="48" stroke="#0284c7" stroke-width="3" />
+            <circle cx="31" cy="48" r="2" fill="#fff" />
+            <circle cx="61" cy="48" r="2" fill="#fff" />
+            
+            <!-- Bear Muzzle -->
+            <ellipse cx="50" cy="66" rx="14" ry="10" fill="#EEDC82" />
+            <polygon points="46,62 54,62 50,67" fill="#000" />
+            <path d="M 46,69 Q 50,73 54,69" fill="none" stroke="#000" stroke-width="2" />
+            <ellipse cx="26" cy="62" rx="5" ry="3" fill="#FFC0CB" opacity="0.6" />
+            <ellipse cx="74" cy="62" rx="5" ry="3" fill="#FFC0CB" opacity="0.6" />
+          </svg>
+        </div>
+
+        <!-- Chat bubble text for mascot -->
+        <div class="flex-1 space-y-2 z-10">
+          <div class="inline-block bg-brand-100 text-brand-700 text-[11px] px-2.5 py-0.5 rounded font-semibold">
+            <i class="fa-solid fa-sparkles mr-1"></i> ผู้ช่วย Cozy คอยแนะนำ
+          </div>
+          <h3 class="text-sm font-bold text-slate-800">ระบบเช็คฟิล์มนอกเวลา</h3>
+          <p class="text-xs text-slate-600 leading-relaxed" id="mascotSpeech">
+            สวัสดีค่ะ! ตรวจสอบสถานะการลงบันทึกในปฏิทิน และตารางรายละเอียดเพื่อความสมบูรณ์ในการปฏิบัติงานได้เลยค่ะ!
+          </p>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE CALENDAR ACCORDION (lg:col-span-7) -->
+      <div class="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 soft-shadow flex flex-col justify-between">
+        <div>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
+            <div>
+              <h3 class="text-xs font-bold text-slate-700">ผังแสดงสถานะรายวันประจำเดือน</h3>
+              <p class="text-[10px] text-slate-400">แสดงวันว่ามีการบันทึกข้อมูลแล้วหรือยัง</p>
+            </div>
+            <!-- Legend indicators -->
+            <div class="flex items-center space-x-3 text-[10px] font-semibold">
+              <div class="flex items-center space-x-1">
+                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-100 border border-emerald-300 inline-block"></span>
+                <span class="text-slate-500">บันทึกแล้ว</span>
+              </div>
+              <div class="flex items-center space-x-1">
+                <span class="w-2.5 h-2.5 rounded-sm bg-amber-100 border border-amber-300 inline-block"></span>
+                <span class="text-slate-500">มีจุดสังเกต</span>
+              </div>
+              <div class="flex items-center space-x-1">
+                <span class="w-2.5 h-2.5 rounded-sm bg-rose-100 border border-rose-300 inline-block"></span>
+                <span class="text-slate-500">ค้างบันทึก</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Month label -->
+          <div class="flex items-center justify-between py-2">
+            <span class="text-xs font-bold text-brand-600" id="calendarMonthLabel">เดือนปัจจุบัน</span>
+            <span class="text-[10px] text-slate-400">คลิกเพื่อกดแก้ไขข้อมูลในวันนั้นๆ</span>
+          </div>
+
+          <!-- Calendar Matrix Grid -->
+          <div class="grid grid-cols-7 gap-1.5 text-center mt-1" id="calendarGrid">
+            <!-- Day labels -->
+            <div class="text-[10px] text-slate-400 py-1 font-semibold">อา.</div>
+            <div class="text-[10px] text-slate-400 py-1 font-semibold">จ.</div>
+            <div class="text-[10px] text-slate-400 py-1 font-semibold">อ.</div>
+            <div class="text-[10px] text-slate-400 py-1 font-semibold">พ.</div>
+            <div class="text-[10px] text-slate-400 py-1 font-semibold">พฤ.</div>
+            <div class="text-[10px] text-slate-400 py-1 font-semibold">ศ.</div>
+            <div class="text-[10px] text-slate-400 py-1 font-semibold">ส.</div>
+          </div>
+        </div>
+        
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-semibold">
+          <span>อัตราความสมบูรณ์การเช็คลิสต์ประจำเดือน:</span>
+          <span class="font-bold text-brand-600 text-sm" id="calendarPercentage">0%</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- GRAPH & DIAGRAMS SECTION (โทนน้ำเงินขาว สบายตา) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- Trend Chart (lg:col-span-8) -->
+      <div class="lg:col-span-8 bg-white p-5 rounded-2xl border border-slate-200 soft-shadow flex flex-col justify-between">
+        <div class="flex items-center justify-between pb-4">
+          <div>
+            <h3 class="text-xs font-bold text-slate-700">แผนภาพสถิติผลการตรวจเช็คฟิล์ม</h3>
+            <p class="text-[10px] text-slate-400">เปรียบเทียบสัดส่วนผ่านการตรวจสอบและพบจุดที่ต้องแก้ไข</p>
+          </div>
+        </div>
+
+        <div class="relative h-60 w-full">
+          <canvas id="filmTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Problem Breakdown Pie (lg:col-span-4) -->
+      <div class="lg:col-span-4 bg-white p-5 rounded-2xl border border-slate-200 soft-shadow flex flex-col justify-between">
+        <div>
+          <h3 class="text-xs font-bold text-slate-700">วิเคราะห์อาการเสีย/ปัญหาของฟิล์ม</h3>
+          <p class="text-[10px] text-slate-400">แยกประเภทตามประเด็นที่พบในหมายเหตุ</p>
+        </div>
+
+        <div class="relative h-44 w-full my-3 flex items-center justify-center">
+          <canvas id="issuePieChart"></canvas>
+        </div>
+
+        <div class="text-[10px] text-slate-500 text-center bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          <i class="fa-solid fa-circle-info mr-1 text-brand-500"></i> หมั่นตรวจเช็คเรื่อง Marker และ การกลับภาพ (Flip) 
+        </div>
+      </div>
+    </section>
+
+    <!-- DATA CHECKLIST & TABLE SECTION -->
+    <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden soft-shadow">
+      <!-- Table Header -->
+      <div class="p-6 border-b border-slate-100 bg-slate-50/50 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-clipboard-list text-brand-500"></i>
+            <span>ตารางบันทึกรายงานฟิล์มนอกเวลา</span>
+          </h3>
+          <p class="text-xs text-slate-400">แก้ไข อัปเดตข้อมูล และทำเครื่องหมายเช็คลิสต์ในแต่ละวันด้านล่าง</p>
+        </div>
+        
+        <div class="flex flex-wrap gap-2 items-center">
+          <button onclick="exportToCSV()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs py-2 px-3 rounded-lg transition-all flex items-center gap-1.5">
+            <i class="fa-solid fa-file-csv text-teal-600"></i>
+            <span>Export CSV</span>
+          </button>
+          <button onclick="exportToExcel()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs py-2 px-3 rounded-lg transition-all flex items-center gap-1.5">
+            <i class="fa-solid fa-file-excel text-emerald-600"></i>
+            <span>Export Excel (.xlsx)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Filter Chips & Action Controls -->
+      <div class="px-6 py-3 bg-slate-50/30 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <span class="font-semibold">คีย์เวิร์ดด่วน:</span>
+          <button onclick="applyChipFilter('ALL')" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all chip-btn active-chip">ทั้งหมด</button>
+          <button onclick="applyChipFilter('FLIP')" class="px-2.5 py-1 rounded bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 transition-all chip-btn">ภาพ Flip</button>
+          <button onclick="applyChipFilter('ACCESSION')" class="px-2.5 py-1 rounded bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 transition-all chip-btn">เลข Accession ซ้ำ</button>
+          <button onclick="applyChipFilter('MARKER')" class="px-2.5 py-1 rounded bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 transition-all chip-btn">ไม่มี Marker</button>
+        </div>
+
+        <div class="text-[11px] text-slate-400 font-medium" id="recordCounterInfo">
+          แสดง 0 จากทั้งหมด 0 รายการ
+        </div>
+      </div>
+
+      <!-- Table Content -->
+      <div class="overflow-x-auto w-full">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider border-b border-slate-200">
+              <th class="py-3 px-4 text-center w-24">สถานะเช็ค</th>
+              <th class="py-3 px-4 w-32">ว/ด/ป ของฟิล์ม</th>
+              <th class="py-3 px-4 w-36">ความถูกต้องข้าง</th>
+              <th class="py-3 px-4 w-36">ผู้เช็ค</th>
+              <th class="py-3 px-4 w-32">วันที่บันทึกเช็ค</th>
+              <th class="py-3 px-4">หมายเหตุข้อผิดพลาด / ข้อมูลเพิ่มเติม</th>
+              <th class="py-3 px-4 text-right w-24">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="dataTableBody" class="divide-y divide-slate-100 text-xs text-slate-600">
+            <!-- Table rows will populate here dynamically -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Empty State inside table -->
+      <div id="tableEmptyState" class="hidden p-12 text-center text-slate-400">
+        <i class="fa-solid fa-folder-open text-4xl mb-2 text-slate-300"></i>
+        <p class="text-sm">ไม่พบรายการข้อมูลที่ตรงกับเงื่อนไขการกรอง</p>
+        <button onclick="clearAllFilters()" class="mt-2 text-xs text-brand-600 hover:underline">คลิกเพื่อแสดงข้อมูลทั้งหมด</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== ADD / EDIT RECORD MODAL ==================== -->
+  <div id="recordModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 hidden transition-all duration-300">
+    <div class="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl relative">
+      <button onclick="closeRecordModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-all text-lg">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <!-- Modal Header -->
+      <div class="flex items-center space-x-3 pb-3 border-b border-slate-100 mb-4">
+        <div class="w-8 h-8 bg-brand-50 rounded-lg flex items-center justify-center text-brand-600 text-md">
+          <i class="fa-solid fa-file-signature"></i>
+        </div>
+        <div>
+          <h3 id="modalTitle" class="font-bold text-slate-800 text-sm">เพิ่มบันทึกเช็คฟิล์มรายวัน</h3>
+          <p class="text-[10px] text-slate-400">ตรวจสอบและตั้งค่าความถูกต้องของฟิล์ม</p>
+        </div>
+      </div>
+
+      <!-- Modal Form -->
+      <form id="recordForm" onsubmit="saveRecord(event)" class="space-y-4 text-xs">
+        <input type="hidden" id="formIndex">
+
+        <!-- Date Input -->
+        <div class="space-y-1">
+          <label class="block text-slate-600 font-semibold">ว/ด/ป ของฟิล์ม <span class="text-rose-500">*</span></label>
+          <input type="text" id="formDate" required placeholder="เช่น 1 พ.ค. 69" 
+                 class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 focus:outline-none">
+        </div>
+
+        <!-- Marker Correct Indicator Toggle -->
+        <div class="space-y-1">
+          <label class="block text-slate-600 font-semibold">Marker ถูกต้อง / ถูกตำแหน่ง</label>
+          <select id="formMarker" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 focus:outline-none">
+            <option value="TRUE">ถูกต้อง (TRUE)</option>
+            <option value="FALSE">ไม่ถูกต้อง (FALSE)</option>
+          </select>
+        </div>
+
+        <!-- Checked Status -->
+        <div class="space-y-1">
+          <label class="block text-slate-600 font-semibold">สถานะการบันทึกข้อมูลเรียบร้อยแล้ว</label>
+          <select id="formChecked" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 focus:outline-none">
+            <option value="TRUE">บันทึกเรียบร้อย</option>
+            <option value="FALSE">ค้างบันทึก / ข้อมูลยังว่าง</option>
+          </select>
+        </div>
+
+        <!-- Checker Name -->
+        <div class="space-y-1">
+          <label class="block text-slate-600 font-semibold">ผู้ลงบันทึกตรวจเช็ค <span class="text-rose-500">*</span></label>
+          <input type="text" id="formChecker" value="นงนภัส" required
+                 class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 focus:outline-none">
+        </div>
+
+        <!-- Checked Date -->
+        <div class="space-y-1">
+          <label class="block text-slate-600 font-semibold">วันที่ลงบันทึกเช็ค</label>
+          <input type="text" id="formCheckedDate" placeholder="เช่น 2 พ.ค. 69 หรือ -" 
+                 class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 focus:outline-none">
+        </div>
+
+        <!-- Remarks -->
+        <div class="space-y-1">
+          <label class="block text-slate-600 font-semibold">หมายเหตุ / ประเด็นปัญหา</label>
+          <textarea id="formNote" placeholder="เช่น HN 660324306 Motion Artifact ชัดเจน หรือระบุ -" 
+                    rows="3" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 focus:outline-none"></textarea>
+        </div>
+
+        <!-- Actions -->
+        <div class="flex space-x-3 pt-3">
+          <button type="button" onclick="closeRecordModal()" class="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-600 py-2.5 rounded-xl font-medium transition-all">
+            ยกเลิก
+          </button>
+          <button type="submit" class="w-1/2 bg-brand-500 hover:bg-brand-600 text-white py-2.5 rounded-xl font-medium transition-all shadow-md shadow-brand-500/10">
+            บันทึก
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Alert Toast Component -->
+  <div id="toastNotification" class="fixed bottom-5 right-5 bg-white border border-slate-200 text-slate-800 px-4 py-3 rounded-xl shadow-2xl flex items-center space-x-3 z-50 transform translate-y-20 opacity-0 transition-all duration-300">
+    <div id="toastIcon" class="w-8 h-8 rounded-full flex items-center justify-center text-white bg-emerald-500">
+      <i class="fa-solid fa-check"></i>
+    </div>
+    <div>
+      <p id="toastTitle" class="font-bold text-xs text-brand-900">ดำเนินการสำเร็จ</p>
+      <p id="toastMsg" class="text-[10px] text-slate-500">บันทึกข้อมูลและปรับปรุงตารางแล้ว</p>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    // --- DATA LOADED & COMBINED FROM EXCEL FILES PROVIDED BY THE USER ---
+    let appData = [
+      // ตารางเช็คฟิล์มนอกเวลา - พ.ค.-มิ.ย.69
+      { date: "1 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "1 พ.ค. 69", note: "-" },
+      { date: "2 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "2 พ.ค. 69", note: "-" },
+      { date: "3 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "3 พ.ค. 69", note: "-" },
+      { date: "4 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "4 พ.ค. 69", note: "-" },
+      { date: "5 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "5 พ.ค. 69", note: "-" },
+      { date: "6 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "6 พ.ค. 69", note: "-" },
+      { date: "7 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "7 พ.ค. 69", note: "HN 660324306 Motion Artifact ชัด" },
+      { date: "8 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "8 พ.ค. 69", note: "-" },
+      { date: "9 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "9 พ.ค. 69", note: "-" },
+      { date: "10 พ.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "10 พ.ค. 69", note: "-" },
+      // ตารางเช็คฟิล์มนอกเวลา - ก.พ.-เม.ย. 69
+      { date: "22 ก.พ. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "22 ก.พ. 69", note: "-" },
+      { date: "23 ก.พ. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "23 ก.พ. 69", note: "-" },
+      { date: "26 ก.พ. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "27 ก.พ. 69", note: "เลข Assession ซ้ำกัน HN540191961 (แก้ไขแล้ว)" },
+      { date: "27 ก.พ. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "28 ก.พ. 69", note: "ไม่ได้ใส่ Marker Abdomen upright HN690498475 (แก้ไขแล้ว)" },
+      { date: "28 ก.พ. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "28 ก.พ. 69", note: "Film Skull Lateral (HN690342455) เกิด Motion Artifact" },
+      { date: "20 มี.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "20 มี.ค. 69", note: "HN540187314 Lt.Wrist (Lateral) flip ภาพ flip" },
+      { date: "21 มี.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "21 มี.ค. 69", note: "- HN490022683 Both Hip AP, Lt.Femur AP เลข Accession ซ้ำกัน \n- HN690342889 Lt.Knee (AP) ภาพ flip" },
+      { date: "25 มี.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "25 มี.ค. 69", note: "HN690503615 ไม่ได้แก้ออเดอร์ให้ถูกข้าง" },
+      { date: "26 มี.ค. 69", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "26 มี.ค. 69", note: "HN490048747 Rt.shoulder transcapula ไม่ได้กลับฟิล์ม" },
+      // ตารางเช็คฟิล์มนอกเวลา - ต.ค. 68
+      { date: "1 ต.ค. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "7/10/68", note: "HN 550193514 ไม่ได้ flip ภาพ Rt.Knee (แก้แล้ว)" },
+      { date: "2 ต.ค. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "7/10/68", note: "-" },
+      { date: "3 ต.ค. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "7/10/68", note: "-" },
+      { date: "4 ต.ค. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "7/10/68", note: "-" },
+      { date: "5 ต.ค. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "7/10/68", note: "-" },
+      { date: "6 ต.ค. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "7/10/68", note: "-" },
+      { date: "7 ต.ค. 2568", marker: "FALSE", checked: "FALSE", checker: "-", dateChecked: "-", note: "-" },
+      { date: "8 ต.ค. 2568", marker: "FALSE", checked: "FALSE", checker: "-", dateChecked: "-", note: "-" },
+      { date: "9 ต.ค. 2568", marker: "FALSE", checked: "FALSE", checker: "-", dateChecked: "-", note: "-" },
+      { date: "10 ต.ค. 2568", marker: "FALSE", checked: "FALSE", checker: "-", dateChecked: "-", note: "-" },
+      // ตารางเช็คฟิล์มนอกเวลา - ก.ย. 68
+      { date: "18 ก.ย. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "19 ก.ย. 68", note: "-" },
+      { date: "19 ก.ย. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "20 ก.ย. 2568", note: "-" },
+      { date: "20 ก.ย. 2568", marker: "TRUE", checked: "TRUE", checker: "นงนภัส", dateChecked: "22 ก.ย. 2568", note: "-" }
+    ];
+
+    let trendChart = null;
+    let pieChart = null;
+    let activeChipFilter = "ALL";
+
+    window.onload = function() {
+      // Load saved database from localStorage for persistence simulating Google App Script
+      if (localStorage.getItem("xray_dashboard_data")) {
+        try {
+          appData = JSON.parse(localStorage.getItem("xray_dashboard_data"));
+        } catch(e) {
+          console.error("Local storage error, fallback to mock data");
+        }
+      }
+      
+      initFilters();
+      renderDashboard();
+      initCharts();
+      
+      // Sync UI with active user input
+      updateActiveUser();
+    };
+
+    function saveData() {
+      localStorage.setItem("xray_dashboard_data", JSON.stringify(appData));
+    }
+
+    // Update active checker text labels on the UI dynamically
+    function updateActiveUser() {
+      const activeName = document.getElementById("currentUserInput").value.trim() || "นงนภัส";
+      document.getElementById("userNameLabel").textContent = activeName;
+      // update text input field if edited
+      updateMascotSpeech();
+    }
+
+    // Initialize all dynamic filters in sidebar
+    function initFilters() {
+      const monthSelect = document.getElementById("filterMonth");
+      const checkerSelect = document.getElementById("filterChecker");
+      
+      const uniqueMonths = new Set();
+      const uniqueCheckers = new Set();
+
+      appData.forEach(item => {
+        const monthStr = extractMonthGroup(item.date);
+        if (monthStr) uniqueMonths.add(monthStr);
+        if (item.checker && item.checker !== "-") {
+          uniqueCheckers.add(item.checker);
+        }
+      });
+
+      // Populate Months Dropdown
+      monthSelect.innerHTML = '<option value="ALL">แสดงทั้งหมดทุกเดือน</option>';
+      Array.from(uniqueMonths).sort().forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        monthSelect.appendChild(opt);
+      });
+
+      // Populate Checkers Dropdown
+      checkerSelect.innerHTML = '<option value="ALL">แสดงผู้เช็คทุกคน</option>';
+      Array.from(uniqueCheckers).sort().forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = c;
+        checkerSelect.appendChild(opt);
+      });
+
+      // Attach Event listeners
+      monthSelect.onchange = renderDashboard;
+      checkerSelect.onchange = renderDashboard;
+      document.getElementById("filterNote").oninput = renderDashboard;
+      document.getElementById("filterProblemsOnly").onchange = renderDashboard;
+      document.getElementById("filterUnrecordedOnly").onchange = renderDashboard;
+    }
+
+    function extractMonthGroup(dateStr) {
+      if (!dateStr) return "อื่น ๆ";
+      const parts = dateStr.trim().split(/\s+/);
+      if (parts.length >= 3) {
+        return parts[1] + " " + parts[2];
+      } else if (parts.length === 2) {
+        return parts[0] + " " + parts[1];
+      }
+      return "อื่น ๆ";
+    }
+
+    function clearAllFilters() {
+      document.getElementById("filterMonth").value = "ALL";
+      document.getElementById("filterChecker").value = "ALL";
+      document.getElementById("filterNote").value = "";
+      document.getElementById("filterProblemsOnly").checked = false;
+      document.getElementById("filterUnrecordedOnly").checked = false;
+      applyChipFilter('ALL');
+      renderDashboard();
+      showToast("ล้างการคัดกรอง", "รีเซ็ตตารางเป็นสถานะเริ่มต้นแล้ว", "brand");
+    }
+
+    // Apply quick filters (Chip menu under table header)
+    function applyChipFilter(type) {
+      activeChipFilter = type;
+      document.querySelectorAll('.chip-btn').forEach(btn => {
+        btn.classList.remove('active-chip');
+        btn.classList.add('bg-white', 'text-slate-600', 'border', 'border-slate-200');
+      });
+      
+      const activeBtn = event ? event.target : null;
+      if (activeBtn) {
+        activeBtn.classList.remove('bg-white', 'text-slate-600', 'border', 'border-slate-200');
+        activeBtn.classList.add('active-chip');
+      }
+      renderDashboard();
+    }
+
+    // Core Dashboard Rendering Flow
+    function renderDashboard() {
+      const selectedMonth = document.getElementById("filterMonth").value;
+      const selectedChecker = document.getElementById("filterChecker").value;
+      const searchNote = document.getElementById("filterNote").value.toLowerCase();
+      const showProblemsOnly = document.getElementById("filterProblemsOnly").checked;
+      const showUnrecordedOnly = document.getElementById("filterUnrecordedOnly").checked;
+
+      let filtered = appData.filter(item => {
+        // Month Filter
+        if (selectedMonth !== "ALL") {
+          const itemMonth = extractMonthGroup(item.date);
+          if (itemMonth !== selectedMonth) return false;
+        }
+
+        // Checker Filter
+        if (selectedChecker !== "ALL") {
+          if (item.checker !== selectedChecker) return false;
+        }
+
+        // Note Search input
+        if (searchNote) {
+          const inNote = (item.note || "").toLowerCase().includes(searchNote);
+          const inDate = (item.date || "").toLowerCase().includes(searchNote);
+          const inChecker = (item.checker || "").toLowerCase().includes(searchNote);
+          if (!inNote && !inDate && !inChecker) return false;
+        }
+
+        // Problematic Filter: Note contains errors or marker is FALSE
+        const hasIssue = (item.note && item.note !== "-" && item.note !== "") || item.marker === "FALSE";
+        if (showProblemsOnly && !hasIssue) return false;
+
+        // Unrecorded Filter: checked represents if checklist was done
+        const isUnrecorded = item.checked === "FALSE" || !item.checker || item.checker === "-";
+        if (showUnrecordedOnly && !isUnrecorded) return false;
+
+        // Chip Filters
+        if (activeChipFilter === "FLIP") {
+          if (!(item.note || "").toLowerCase().includes("flip")) return false;
+        } else if (activeChipFilter === "ACCESSION") {
+          if (!(item.note || "").toLowerCase().includes("accession") && !(item.note || "").toLowerCase().includes("assession")) return false;
+        } else if (activeChipFilter === "MARKER") {
+          if (!(item.note || "").toLowerCase().includes("marker")) return false;
+        }
+
+        return true;
+      });
+
+      // Sort chronological
+      filtered.sort((a,b) => parseSimpleDate(a.date) - parseSimpleDate(b.date));
+
+      renderTable(filtered);
+      updateStatsPanel();
+      updateMascotSpeech();
+      renderCalendarGrid(selectedMonth);
+      updateChartsData();
+    }
+
+    // Convert Thai date labels (e.g. "22 ก.พ. 69", "1 ต.ค. 2568") into Dates objects
+    function parseSimpleDate(dateStr) {
+      if (!dateStr) return new Date(0);
+      const thMonths = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+      const parts = dateStr.trim().split(/\s+/);
+      if (parts.length >= 3) {
+        const day = parseInt(parts[0]) || 1;
+        const monthIndex = thMonths.findIndex(m => parts[1].includes(m));
+        let year = parseInt(parts[2]) || 69;
+        if (year < 100) year += 2500; 
+        year = year - 543; // BE to CE Conversion
+        return new Date(year, monthIndex >= 0 ? monthIndex : 0, day);
+      }
+      return new Date();
+    }
+
+    // Render data row values to list elements
+    function renderTable(dataList) {
+      const tbody = document.getElementById("dataTableBody");
+      const emptyState = document.getElementById("tableEmptyState");
+      const counterInfo = document.getElementById("recordCounterInfo");
+
+      tbody.innerHTML = "";
+      
+      if (dataList.length === 0) {
+        emptyState.classList.remove("hidden");
+        counterInfo.textContent = "แสดง 0 รายการ";
+        return;
+      }
+      emptyState.classList.add("hidden");
+      counterInfo.textContent = `แสดง ${dataList.length} จากทั้งหมด ${appData.length} รายการ`;
+
+      dataList.forEach((item, index) => {
+        const originalIdx = appData.findIndex(orig => orig.date === item.date && orig.note === item.note);
+        
+        const hasIssue = (item.note && item.note !== "-" && item.note !== "") || item.marker === "FALSE";
+        const isUnrecorded = item.checked === "FALSE" || !item.checker || item.checker === "-";
+
+        let statusBadge = "";
+        let rowClass = "";
+
+        if (isUnrecorded) {
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold"><i class="fa-solid fa-clock-rotate-left mr-1 animate-pulse"></i>ค้างบันทึก</span>`;
+          rowClass = "bg-rose-50/20";
+        } else if (hasIssue) {
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>มีจุดสังเกต</span>`;
+          rowClass = "bg-amber-50/10";
+        } else {
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-200 text-[10px] font-bold"><i class="fa-solid fa-circle-check mr-1"></i>เรียบร้อย</span>`;
+        }
+
+        const tr = document.createElement("tr");
+        tr.className = `hover:bg-slate-50 transition-all border-b border-slate-100 group ${rowClass}`;
+        tr.innerHTML = `
+          <td class="py-3 px-4 text-center">${statusBadge}</td>
+          <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(item.date)}</td>
+          <td class="py-3 px-4">
+            <span class="px-2 py-0.5 rounded text-[10px] font-medium ${item.marker === 'TRUE' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+              ${item.marker === 'TRUE' ? 'ถูกต้อง' : 'ผิดข้าง/ตำแหน่ง'}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-brand-900 font-medium">${escapeHtml(item.checker || "-")}</td>
+          <td class="py-3 px-4 text-[11px] text-slate-400">${escapeHtml(item.dateChecked || "-")}</td>
+          <td class="py-3 px-4 max-w-xs truncate text-[11px] ${hasIssue ? 'text-amber-700 font-medium' : 'text-slate-500'}" title="${escapeHtml(item.note)}">
+            ${escapeHtml(item.note || "-")}
+          </td>
+          <td class="py-3 px-4 text-right">
+            <div class="flex items-center justify-end space-x-2 opacity-80 group-hover:opacity-100 transition-opacity">
+              <button onclick="openEditModal(${originalIdx})" class="p-1 bg-brand-50 hover:bg-brand-100 rounded text-brand-600 transition-all" title="แก้ไข">
+                <i class="fa-solid fa-pen text-[10px]"></i>
+              </button>
+              <button onclick="deleteRecord(${originalIdx})" class="p-1 bg-rose-50 hover:bg-rose-100 rounded text-rose-600 transition-all" title="ลบ">
+                <i class="fa-solid fa-trash-can text-[10px]"></i>
+              </button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Update numbers dynamically
+    function updateStatsPanel() {
+      const total = appData.length;
+      const checked = appData.filter(i => i.checked === "TRUE" && i.checker !== "-").length;
+      const unrecorded = appData.filter(i => i.checked === "FALSE" || i.checker === "-").length;
+      const problems = appData.filter(i => (i.note && i.note !== "-" && i.note !== "") || i.marker === "FALSE").length;
+
+      document.getElementById("statTotalDays").textContent = total;
+      document.getElementById("statChecked").textContent = checked;
+      document.getElementById("statProblems").textContent = problems;
+      document.getElementById("statUnrecorded").textContent = unrecorded;
+    }
+
+    function updateMascotSpeech() {
+      const speech = document.getElementById("mascotSpeech");
+      const checkerName = document.getElementById("currentUserInput").value.trim() || "นงนภัส";
+      const unrecorded = appData.filter(i => i.checked === "FALSE" || i.checker === "-").length;
+      const problems = appData.filter(i => (i.note && i.note !== "-" && i.note !== "") || i.marker === "FALSE").length;
+
+      if (unrecorded > 0) {
+        speech.innerHTML = `สวัสดีค่ะคุณ <strong>${checkerName}</strong> ตอนนี้มีรายงานค้างบันทึกเช็คลิสต์อยู่ทั้งหมด <strong>${unrecorded} วัน</strong> ในปฏิทิน ลองกรองตรวจสอบเพื่ออัปเดตงานได้สะดวกเลยค่ะ`;
+      } else if (problems > 0) {
+        speech.innerHTML = `บันทึกข้อมูลครบเรียบร้อยแล้วค่ะคุณ <strong>${checkerName}</strong> แต่ตรวจพบจุดต้องแก้ไขหรือพบบันทึกที่มีปัญหาอยู่ <strong>${problems} รายการ</strong> ค่ะ`;
+      } else {
+        speech.innerHTML = `ยอดเยี่ยมมากค่ะคุณ <strong>${checkerName}</strong>! ข้อมูลตรวจเช็คทั้งหมดเรียบร้อย ครบถ้วนและไม่พบฟิล์มที่มีปัญหาเลยสักวันค่ะ`;
+      }
+    }
+
+    // Render interactive pastel colored calendar state (แสดงสถานะในแต่ละวันว่ามีการบันทึกข้อมูลหรือยัง)
+    function renderCalendarGrid(selectedMonthFilter) {
+      const grid = document.getElementById("calendarGrid");
+      
+      const headerHTML = `
+        <div class="text-[10px] text-slate-400 py-1 font-semibold">อา.</div>
+        <div class="text-[10px] text-slate-400 py-1 font-semibold">จ.</div>
+        <div class="text-[10px] text-slate-400 py-1 font-semibold">อ.</div>
+        <div class="text-[10px] text-slate-400 py-1 font-semibold">พ.</div>
+        <div class="text-[10px] text-slate-400 py-1 font-semibold">พฤ.</div>
+        <div class="text-[10px] text-slate-400 py-1 font-semibold">ศ.</div>
+        <div class="text-[10px] text-slate-400 py-1 font-semibold">ส.</div>
+      `;
+      grid.innerHTML = headerHTML;
+
+      let monthToRender = selectedMonthFilter;
+      if (monthToRender === "ALL") {
+        const monthCounts = {};
+        appData.forEach(i => {
+          const m = extractMonthGroup(i.date);
+          monthCounts[m] = (monthCounts[m] || 0) + 1;
+        });
+        const sortedMonths = Object.keys(monthCounts).sort((a,b) => monthCounts[b] - monthCounts[a]);
+        monthToRender = sortedMonths[0] || "พ.ค. 69";
+      }
+
+      document.getElementById("calendarMonthLabel").textContent = `ผังรายงานเดือน: ${monthToRender}`;
+
+      const monthItems = appData.filter(i => extractMonthGroup(i.date) === monthToRender);
+      
+      monthItems.sort((a, b) => {
+        const dayA = parseInt(a.date.split(" ")[0]) || 0;
+        const dayB = parseInt(b.date.split(" ")[0]) || 0;
+        return dayA - dayB;
+      });
+
+      const completedCount = monthItems.filter(i => i.checked === "TRUE" && i.checker !== "-").length;
+      const percentage = monthItems.length > 0 ? Math.round((completedCount / monthItems.length) * 100) : 0;
+      document.getElementById("calendarPercentage").textContent = `${percentage}%`;
+
+      monthItems.forEach(item => {
+        const dayNum = parseInt(item.date.split(" ")[0]) || "?";
+        const hasIssue = (item.note && item.note !== "-" && item.note !== "") || item.marker === "FALSE";
+        const isUnrecorded = item.checked === "FALSE" || !item.checker || item.checker === "-";
+
+        let bgClass = "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200";
+        if (isUnrecorded) {
+          bgClass = "bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200";
+        } else if (hasIssue) {
+          bgClass = "bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200";
+        }
+
+        const btn = document.createElement("button");
+        const originalIdx = appData.findIndex(orig => orig.date === item.date && orig.note === item.note);
+        
+        btn.onclick = () => openEditModal(originalIdx);
+        btn.className = `p-2 rounded-lg text-xs font-bold transition-all transform hover:scale-105 shadow-xs ${bgClass}`;
+        btn.textContent = dayNum;
+        btn.title = `วันที่ ${item.date} | ผู้เช็ค: ${item.checker || '-'} | หมายเหตุ: ${item.note || '-'}`;
+        
+        grid.appendChild(btn);
+      });
+    }
+
+    // --- FORM LOGIC & INTERACTION ---
+    function openAddModal() {
+      document.getElementById("modalTitle").textContent = "บันทึกข้อมูลเพิ่มวันใหม่";
+      document.getElementById("formIndex").value = "";
+      document.getElementById("formDate").value = "";
+      document.getElementById("formMarker").value = "TRUE";
+      document.getElementById("formChecked").value = "TRUE";
+      // Auto-populate with active checker input
+      const activeUser = document.getElementById("currentUserInput").value.trim() || "นงนภัส";
+      document.getElementById("formChecker").value = activeUser;
+      document.getElementById("formCheckedDate").value = getFormattedCurrentDate();
+      document.getElementById("formNote").value = "-";
+      
+      document.getElementById("recordModal").classList.remove("hidden");
+    }
+
+    function openEditModal(index) {
+      if (index === -1 || index >= appData.length) return;
+      
+      const item = appData[index];
+      document.getElementById("modalTitle").textContent = "แก้ไขบันทึกตรวจเช็คฟิล์ม";
+      document.getElementById("formIndex").value = index;
+      document.getElementById("formDate").value = item.date;
+      document.getElementById("formMarker").value = item.marker || "TRUE";
+      document.getElementById("formChecked").value = item.checked || "TRUE";
+      document.getElementById("formChecker").value = item.checker || "นงนภัส";
+      document.getElementById("formCheckedDate").value = item.dateChecked || "-";
+      document.getElementById("formNote").value = item.note || "-";
+
+      document.getElementById("recordModal").classList.remove("hidden");
+    }
+
+    function closeRecordModal() {
+      document.getElementById("recordModal").classList.add("hidden");
+    }
+
+    function saveRecord(e) {
+      e.preventDefault();
+      
+      const idx = document.getElementById("formIndex").value;
+      const record = {
+        date: document.getElementById("formDate").value.trim(),
+        marker: document.getElementById("formMarker").value,
+        checked: document.getElementById("formChecked").value,
+        checker: document.getElementById("formChecker").value.trim() || "-",
+        dateChecked: document.getElementById("formCheckedDate").value.trim() || "-",
+        note: document.getElementById("formNote").value.trim() || "-"
+      };
+
+      if (idx === "") {
+        // Create new item
+        const exists = appData.some(item => item.date.toLowerCase() === record.date.toLowerCase());
+        if (exists) {
+          showToast("แจ้งเตือน", `วันที่ ${record.date} มีอยู่แล้วในระบบ กรุณาใช้การกดแก้ไขข้อมูล`, "amber");
+          return;
+        }
+        appData.push(record);
+        showToast("เพิ่มข้อมูลเช็คลิสต์แล้ว", `เพิ่มประวัติวันตรวจฟิล์ม ${record.date} เรียบร้อย`, "emerald");
+      } else {
+        // Edit record
+        appData[parseInt(idx)] = record;
+        showToast("แก้ไขข้อมูลสำเร็จ", `อัปเดตรายละเอียดวันที่ ${record.date} แล้ว`, "emerald");
+      }
+
+      saveData();
+      initFilters();
+      renderDashboard();
+      closeRecordModal();
+    }
+
+    function deleteRecord(index) {
+      if (confirm(`คุณต้องการลบรายงานตรวจฟิล์มของวันที่ "${appData[index].date}" หรือไม่?`)) {
+        appData.splice(index, 1);
+        saveData();
+        initFilters();
+        renderDashboard();
+        showToast("ลบข้อมูลแล้ว", "ลบประวัติวันดังกล่าวออกจากฐานข้อมูลเรียบร้อย", "rose");
+      }
+    }
+
+    function getFormattedCurrentDate() {
+      const d = new Date();
+      const thMonths = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+      return `${d.getDate()} ${thMonths[d.getMonth()]} ${d.getFullYear() + 543 - 2500}`;
+    }
+
+    // --- CHARTS CONFIGURATIONS ---
+    function initCharts() {
+      const ctxTrend = document.getElementById('filmTrendChart').getContext('2d');
+      trendChart = new Chart(ctxTrend, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'ผ่านการตรวจสอบ',
+              data: [],
+              backgroundColor: 'rgba(16, 185, 129, 0.5)',
+              borderColor: 'rgba(16, 185, 129, 1)',
+              borderWidth: 1.5,
+              borderRadius: 4
+            },
+            {
+              label: 'พบจุดสังเกต/แก้ไข',
+              data: [],
+              backgroundColor: 'rgba(245, 158, 11, 0.5)',
+              borderColor: 'rgba(245, 158, 11, 1)',
+              borderWidth: 1.5,
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#475569', font: { family: 'Prompt', size: 11 } }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#64748b', font: { family: 'Prompt', size: 10 } },
+              grid: { color: 'rgba(2, 132, 199, 0.05)' }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: { color: '#64748b', font: { family: 'Prompt', size: 10 } },
+              grid: { color: 'rgba(2, 132, 199, 0.05)' }
+            }
+          }
+        }
+      });
+
+      const ctxPie = document.getElementById('issuePieChart').getContext('2d');
+      pieChart = new Chart(ctxPie, {
+        type: 'doughnut',
+        data: {
+          labels: ['ภาพ Flip', 'เลข Accession ซ้ำ', 'ขาด Marker/ผิดตำแหน่ง', 'Motion Artifact', 'เรื่องทั่วไป'],
+          datasets: [{
+            data: [0, 0, 0, 0, 0],
+            backgroundColor: [
+              '#38bdf8', // Flip
+              '#0284c7', // Accession
+              '#f59e0b', // Marker
+              '#f87171', // Motion
+              '#cbd5e1'  // Others
+            ],
+            borderColor: '#ffffff',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: '#475569', font: { family: 'Prompt', size: 9 } }
+            }
+          }
+        }
+      });
+    }
+
+    function updateChartsData() {
+      if (!trendChart || !pieChart) return;
+
+      const monthlyGroups = {};
+      appData.forEach(item => {
+        const m = extractMonthGroup(item.date);
+        if (!monthlyGroups[m]) {
+          monthlyGroups[m] = { ok: 0, bad: 0 };
+        }
+        const hasIssue = (item.note && item.note !== "-" && item.note !== "") || item.marker === "FALSE";
+        const isValid = item.checked === "TRUE" && item.checker !== "-";
+        
+        if (isValid) {
+          if (hasIssue) {
+            monthlyGroups[m].bad += 1;
+          } else {
+            monthlyGroups[m].ok += 1;
+          }
+        }
+      });
+
+      const months = Object.keys(monthlyGroups).sort();
+      trendChart.data.labels = months;
+      trendChart.data.datasets[0].data = months.map(m => monthlyGroups[m].ok);
+      trendChart.data.datasets[1].data = months.map(m => monthlyGroups[m].bad);
+      trendChart.update();
+
+      // Keyword categorizer from Remarks
+      let flipCount = 0;
+      let accCount = 0;
+      let markerCount = 0;
+      let motionCount = 0;
+      let othersCount = 0;
+
+      appData.forEach(item => {
+        const hasIssue = item.note && item.note !== "-" && item.note !== "";
+        if (hasIssue || item.marker === "FALSE") {
+          const noteText = (item.note || "").toLowerCase();
+          if (noteText.includes("flip") || noteText.includes("กลับภาพ") || noteText.includes("กลับฟิล์ม")) {
+            flipCount++;
+          } else if (noteText.includes("accession") || noteText.includes("assession") || noteText.includes("ซ้ำ")) {
+            accCount++;
+          } else if (noteText.includes("marker") || item.marker === "FALSE" || noteText.includes("ผิดข้าง")) {
+            markerCount++;
+          } else if (noteText.includes("motion") || noteText.includes("artifact")) {
+            motionCount++;
+          } else {
+            othersCount++;
+          }
+        }
+      });
+
+      pieChart.data.datasets[0].data = [flipCount, accCount, markerCount, motionCount, othersCount];
+      pieChart.update();
+    }
+
+    // --- SHEETJS EXCEL & CSV DATA IMPORT ---
+    function handleExcelImport(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+          if (jsonData.length <= 1) {
+            showToast("นำเข้าไม่สำเร็จ", "ไม่มีชุดข้อมูลในเวิร์กบุ๊กนี้", "rose");
+            return;
+          }
+
+          const headers = jsonData[0].map(h => (h || "").toString().trim());
+          
+          let dateIdx = headers.findIndex(h => h.includes("ว/ด/ป") || h.includes("วันที่") || h.includes("Date"));
+          let markerIdx = headers.findIndex(h => h.includes("Marker") || h.includes("ถูกข้าง"));
+          let checkerIdx = headers.findIndex(h => h.includes("ผู้เช็ค") || h.includes("ผู้ตรวจ") || h.includes("Checker"));
+          let dateCheckedIdx = headers.findIndex(h => h.includes("วันที่เช็ค"));
+          let noteIdx = headers.findIndex(h => h.includes("หมายเหตุ") || h.includes("Note"));
+          let checkedIdx = headers.findIndex(h => h.includes("เช็คแล้ว") || h.includes("สถานะ"));
+
+          if (dateIdx === -1) dateIdx = 0;
+          if (markerIdx === -1) markerIdx = 1;
+          if (checkerIdx === -1) checkerIdx = 2;
+          if (noteIdx === -1) noteIdx = headers.length - 1;
+
+          let importedCount = 0;
+          let duplicateCount = 0;
+
+          for (let i = 1; i < jsonData.length; i++) {
+            const row = jsonData[i];
+            if (!row || row.length === 0 || !row[dateIdx]) continue;
+
+            const rawDate = row[dateIdx].toString().trim();
+            if (rawDate === "" || rawDate.includes("แก้ไขแล้ว")) continue;
+
+            const record = {
+              date: rawDate,
+              marker: row[markerIdx] !== undefined ? row[markerIdx].toString().toUpperCase() : "TRUE",
+              checked: checkedIdx !== -1 && row[checkedIdx] !== undefined ? row[checkedIdx].toString().toUpperCase() : "TRUE",
+              checker: row[checkerIdx] ? row[checkerIdx].toString().trim() : "นงนภัส",
+              dateChecked: dateCheckedIdx !== -1 && row[dateCheckedIdx] ? row[dateCheckedIdx].toString().trim() : "-",
+              note: row[noteIdx] ? row[noteIdx].toString().trim() : "-"
+            };
+
+            if (record.checker === "-" || record.checker === "" || record.checked === "FALSE") {
+              record.checked = "FALSE";
+            }
+
+            const dupIndex = appData.findIndex(item => item.date.toLowerCase() === record.date.toLowerCase());
+            if (dupIndex > -1) {
+              appData[dupIndex] = record;
+              duplicateCount++;
+            } else {
+              appData.push(record);
+              importedCount++;
+            }
+          }
+
+          saveData();
+          initFilters();
+          renderDashboard();
+          showToast("นำเข้าเรียบร้อย", `เพิ่มใหม่ ${importedCount} รายการ, อัปเดตทับ ${duplicateCount} รายการ`, "emerald");
+
+        } catch (error) {
+          console.error(error);
+          showToast("เกิดข้อผิดพลาด", "ไม่สามารถอ่านข้อมูลจากไฟล์สเปรดชีตนี้ได้", "rose");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // --- SHEETJS EXCEL EXPORT (สามารถนำข้อมูลในแต่ละเดือนบันทึกออกเป็น Excel ได้) ---
+    function exportToExcel() {
+      try {
+        const worksheetData = [
+          ["ว/ด/ปของฟิล์ม", "Marker ถูกข้าง/ถูกตำแหน่ง", "ผู้เช็ค", "วันที่เช็ค", "หมายเหตุ"]
+        ];
+
+        appData.forEach(item => {
+          worksheetData.push([
+            item.date,
+            item.marker,
+            item.checker,
+            item.dateChecked,
+            item.note
+          ]);
+        });
+
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(worksheetData);
+        XLSX.utils.book_append_sheet(wb, ws, "Film Check Checklist");
+        
+        // Export to dynamic file name based on current user or month selected
+        const activeMonth = document.getElementById("filterMonth").value;
+        const fileTag = activeMonth !== "ALL" ? `_${activeMonth}` : "";
+        XLSX.writeFile(wb, `ตารางเช็คฟิล์มนอกเวลา${fileTag}.xlsx`);
+        showToast("ส่งออกไฟล์สำเร็จ", "ระบบกำลังเริ่มต้นดาวน์โหลดไฟล์ Excel", "emerald");
+      } catch (err) {
+        showToast("เกิดปัญหาในการส่งออก", err.message, "rose");
+      }
+    }
+
+    function exportToCSV() {
+      let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; 
+      csvContent += "ว/ด/ปของฟิล์ม,Marker ถูกข้าง/ถูกตำแหน่ง,ผู้เช็ค,วันที่เช็ค,หมายเหตุ\r\n";
+
+      appData.forEach(item => {
+        const row = [
+          `"${item.date.replace(/"/g, '""')}"`,
+          `"${item.marker}"`,
+          `"${item.checker.replace(/"/g, '""')}"`,
+          `"${item.dateChecked.replace(/"/g, '""')}"`,
+          `"${item.note.replace(/"/g, '""')}"`
+        ];
+        csvContent += row.join(",") + "\r\n";
+      });
+
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", "ตารางเช็คฟิล์มนอกเวลา.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("ส่งออก CSV สำเร็จ", "ดาวน์โหลดตารางข้อมูลรายงานแล้ว", "emerald");
+    }
+
+    // --- TOAST NOTIFICATIONS ---
+    function showToast(title, msg, type = "emerald") {
+      const toast = document.getElementById("toastNotification");
+      const icon = document.getElementById("toastIcon");
+      const tTitle = document.getElementById("toastTitle");
+      const tMsg = document.getElementById("toastMsg");
+
+      tTitle.textContent = title;
+      tMsg.textContent = msg;
+
+      icon.className = "w-8 h-8 rounded-full flex items-center justify-center text-white ";
+      if (type === "emerald") {
+        icon.classList.add("bg-emerald-500");
+        icon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+      } else if (type === "rose") {
+        icon.classList.add("bg-rose-500");
+        icon.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i>';
+      } else if (type === "amber") {
+        icon.classList.add("bg-amber-500");
+        icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+      } else {
+        icon.classList.add("bg-brand-500");
+        icon.innerHTML = '<i class="fa-solid fa-info-circle"></i>';
+      }
+
+      toast.classList.remove("translate-y-20", "opacity-0");
+      toast.classList.add("translate-y-0", "opacity-100");
+
+      setTimeout(() => {
+        toast.classList.remove("translate-y-0", "opacity-100");
+        toast.classList.add("translate-y-20", "opacity-0");
+      }, 4000);
+    }
+
+    function escapeHtml(text) {
+      if (!text) return "";
+      return text
+        .toString()
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+  </script>
+</body>
+</html>
